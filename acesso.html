@@ -85,9 +85,20 @@ var DADOS = /*%%DADOS%%*/null;
     if (d.indexOf('00') === 0) d = d.slice(2);
     return d.length >= 9 ? d.slice(-9) : '';
   }
+  function telRh(){ var t = String(DADOS.rhTel || ''); return t.length === 12 && t.indexOf('258') === 0 ? '+258 ' + t.substr(3,2) + ' ' + t.substr(5,3) + ' ' + t.substr(8) : (t ? '+' + t : ''); }
+  // contacto dos RH + botão que abre o WhatsApp dos RH com a mensagem já escrita
+  function contactoRh(motivo){
+    var n = nove($('tel').value), h = '<div class="rh">Contacte os Recursos Humanos' + (DADOS.contacto || DADOS.rhTel ? ':' : '.') +
+      (DADOS.contacto ? '<br>' + esc(DADOS.contacto) : '') + (DADOS.rhTel ? '<br>WhatsApp: <b>' + esc(telRh()) + '</b>' : '') + '</div>';
+    if (DADOS.rhTel){
+      var txt = 'Olá, não consigo obter o meu link da ' + (DADOS.titulo || 'Pesquisa de Satisfação') + '. ' + motivo + ' O meu número é +258 ' + n + '.';
+      h += '<a class="btn verde" href="https://wa.me/' + encodeURIComponent(DADOS.rhTel) + '?text=' + encodeURIComponent(txt) + '" target="_blank" rel="noopener">Falar com os RH no WhatsApp</a>';
+    }
+    return h;
+  }
   function semAcesso(){
-    $('res').innerHTML = '<div class="msg erro"><b>Este número não tem acesso a esta pesquisa.</b><div class="rh">Se acha que é um engano, contacte os Recursos Humanos' +
-      (DADOS.contacto ? ':<br>' + esc(DADOS.contacto) : '.') + '</div></div>';
+    $('res').innerHTML = '<div class="msg erro"><b>Este número não tem acesso a esta pesquisa.</b><div class="rh">Se acha que é um engano:</div>' +
+      contactoRh('O sistema diz que o meu número não tem acesso.') + '</div>';
   }
   function mostrar(p){
     $('res').innerHTML = '<div class="msg ok"><b class="nome">✓ Número confirmado.</b><br>Este é o seu link para responder (a pesquisa é anónima):' +
@@ -116,8 +127,8 @@ var DADOS = /*%%DADOS%%*/null;
       // número repetido no Excel: ninguém recebe link por este número
       if (reg2.d){
         $('res').innerHTML = '<div class="msg erro"><b>Este número está repetido na lista dos Recursos Humanos (linhas ' + esc(reg2.d.join(', ')) + ').</b>' +
-          '<div class="rh">Por segurança só uma pessoa pode ter acesso por número, por isso o link não pode ser mostrado. Contacte os Recursos Humanos' +
-          (DADOS.contacto ? ':<br>' + esc(DADOS.contacto) : '.') + '</div></div>';
+          '<div class="rh">Por segurança só uma pessoa pode ter acesso por número, por isso o link não pode ser mostrado.</div>' +
+          contactoRh('O sistema diz que o meu número está repetido na lista (linhas ' + reg2.d.join(', ') + ').') + '</div>';
         return;
       }
       if (reg2.l){ mostrar(reg2); return; }
@@ -134,7 +145,7 @@ var DADOS = /*%%DADOS%%*/null;
       $('res').innerHTML = '<div class="msg erro">Não foi possível verificar o número neste navegador. Tente noutro navegador (Chrome) ou contacte os Recursos Humanos.</div>';
     } finally { b.disabled = false; b.textContent = 'Obter o meu link'; }
   });
-  if (DADOS.contacto) $('rodape').textContent = 'Dúvidas: ' + DADOS.contacto;
+  if (DADOS.contacto || DADOS.rhTel) $('rodape').textContent = 'Dúvidas: ' + [DADOS.contacto, DADOS.rhTel ? 'WhatsApp ' + telRh() : ''].filter(Boolean).join(' · ');
 })();
 </script>
 </body>
