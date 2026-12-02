@@ -89,6 +89,7 @@
         <div class="botoes">
           <button id="baixarPag">Descarregar acesso.html</button>
           <button id="baixarQr">Descarregar QR (PNG)</button>
+          <button id="baixarSemNum" hidden>Descarregar Excel sem número</button>
           <button id="copiar">Copiar link</button>
           <a class="btn" id="cartaz" target="_blank" rel="noopener">Abrir cartaz para imprimir</a>
           <button id="testar">Testar agora</button>
@@ -112,6 +113,7 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
 (function(){
   var $ = function(i){ return document.getElementById(i); };
   var registos = null, pagina = null, url = '';
+  var wbAtual = null, wsAtual = null, nomeAtual = '', offAtual = 0, iCabAtual = 0, linhasSemNum = [];
   var ITER = 120000;
 
   function norm(s){ return String(s == null ? '' : s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -141,6 +143,7 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
       try {
         var wb = XLSX.read(new Uint8Array(fr.result), {type:'array'});
         var ws = wb.Sheets[wb.SheetNames[0]];
+        wbAtual = wb; wsAtual = ws; nomeAtual = file.name;
         var linhas = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:'', blankrows:true}).map(function(l){ return l.map(function(v){ return String(v); }); });
         montar(file.name, linhas, ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0);
       } catch(e){ $('resumo').innerHTML = '<span style="color:var(--erro)">Não foi possível ler o ficheiro: ' + esc(e.message) + '</span>'; }
@@ -163,10 +166,11 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
     var v = function(l, i){ return i < l.length ? String(l[i]).trim() : ''; };
     var linhaExcel = function(r){ return (offset || 0) + r + 1; };
     var grupos = {}, semNum = [], semLink = [], total = 0;
+    offAtual = offset || 0; iCabAtual = iCab; linhasSemNum = [];
     for (var r = iCab + 1; r < linhas.length; r++){
       var l = linhas[r], n = v(l, c.nome); if (!n) continue; total++;
       var t = nove(v(l, c.tel)), k = v(l, c.link);
-      if (!t){ semNum.push(n + ' (linha ' + linhaExcel(r) + ')'); continue; }
+      if (!t){ semNum.push(n + ' (linha ' + linhaExcel(r) + ')'); linhasSemNum.push(r); continue; }
       if (!/^https?:\/\//i.test(k)){ semLink.push(n + ' (linha ' + linhaExcel(r) + ')'); continue; }
       (grupos[t] = grupos[t] || []).push({n: n, l: k, linha: linhaExcel(r)});
     }
@@ -188,7 +192,7 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
     $('dropTxt').innerHTML = '<b>' + esc(nome) + '</b> · ' + total + ' colaboradores · <b>trocar ficheiro</b>';
     var h = '<div class="ok">✓ ' + comAcesso + ' colaboradores vão ter acesso (1 número = 1 link).</div>';
     if (repetidos.length) h += '<div class="av"><b>⚠ ' + repetidos.length + ' número(s) repetido(s) — ' + pessoasRep + ' pessoas SEM acesso</b> até corrigir o Excel. Quem escrever um destes números vê “número repetido nas linhas … — contacte os RH”:<br>• ' + repetidos.slice(0, 25).map(esc).join('<br>• ') + (repetidos.length > 25 ? '<br>… e mais ' + (repetidos.length - 25) : '') + '</div>';
-    if (semNum.length) h += '<div class="av">⚠ ' + semNum.length + ' sem número válido (não vão ter acesso): ' + esc(semNum.slice(0, 8).join(', ')) + (semNum.length > 8 ? '…' : '') + '</div>';
+    if (semNum.length) h += '<div class="av">⚠ ' + semNum.length + ' sem número de WhatsApp preenchido (não vão ter acesso pelo link) — ao gerar, recebe também um Excel só com estas pessoas: ' + esc(semNum.slice(0, 8).join(', ')) + (semNum.length > 8 ? '…' : '') + '</div>';
     if (semLink.length) h += '<div class="av">⚠ ' + semLink.length + ' sem link (não vão ter acesso): ' + esc(semLink.slice(0, 8).join(', ')) + (semLink.length > 8 ? '…' : '') + '</div>';
     $('resumo').innerHTML = h;
     $('gerar').disabled = comAcesso === 0;
@@ -219,6 +223,9 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
       $('estado').textContent = 'Pronto — ' + nums.length + ' números cifrados.';
       mostrarFinal();
       baixar('acesso.html', pagina, 'text/html;charset=utf-8');
+      $('baixarSemNum').hidden = linhasSemNum.length === 0;
+      $('baixarSemNum').textContent = 'Descarregar Excel sem número (' + linhasSemNum.length + ')';
+      if (linhasSemNum.length) setTimeout(excelSemNumero, 700);
     } catch(err){
       $('estado').innerHTML = '<span style="color:var(--erro)">Erro: ' + esc(err.message) + '</span>';
     } finally { b.disabled = false; }
@@ -234,6 +241,26 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
     $('final').hidden = false;
     $('final').scrollIntoView({behavior:'smooth'});
   }
+  // mesmo ficheiro carregado, só com as linhas sem número de WhatsApp (cabeçalho incluído)
+  function excelSemNumero(){
+    if (!wsAtual || !linhasSemNum.length) return;
+    var ws = wsAtual, rg = XLSX.utils.decode_range(ws['!ref']), novo = {}, out = 0;
+    var manter = {}; linhasSemNum.forEach(function(r){ manter[offAtual + r] = true; });
+    for (var R = rg.s.r; R <= rg.e.r; R++){
+      if (!(R <= offAtual + iCabAtual || manter[R])) continue;
+      for (var C = rg.s.c; C <= rg.e.c; C++){
+        var cel = ws[XLSX.utils.encode_cell({r:R, c:C})];
+        if (cel) novo[XLSX.utils.encode_cell({r:rg.s.r + out, c:C})] = Object.assign({}, cel);
+      }
+      out++;
+    }
+    novo['!ref'] = XLSX.utils.encode_range({s:rg.s, e:{r:rg.s.r + out - 1, c:rg.e.c}});
+    if (ws['!cols']) novo['!cols'] = ws['!cols'];
+    var wb2 = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb2, novo, wbAtual.SheetNames[0]);
+    XLSX.writeFile(wb2, nomeAtual.replace(/\.(xlsx|xls|csv)$/i, '') + '_sem_numero.xlsx');
+  }
+  $('baixarSemNum').onclick = excelSemNumero;
   $('baixarPag').onclick = function(){ if (pagina) baixar('acesso.html', pagina, 'text/html;charset=utf-8'); };
   $('copiar').onclick = function(){ var b = this; try { navigator.clipboard.writeText(url).then(function(){ b.textContent = 'Copiado ✓'; setTimeout(function(){ b.textContent = 'Copiar link'; }, 1500); }); } catch(e){ prompt('Copie o link:', url); } };
   $('testar').onclick = function(){ if (pagina) window.open(URL.createObjectURL(new Blob([pagina], {type:'text/html'})), '_blank'); };
