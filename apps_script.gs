@@ -15,16 +15,19 @@
  *   ?acao=pagina&g=GERACAO           → dados cifrados da página de acesso (públicos, sem nomes)
  *   ?acao=painel&g=GERACAO&k=CHAVE  → dados do painel dessa geração (só com a chave certa)
  */
+// (opcional) ID da Sheet, se o script não estiver dentro dela: Extensões › Apps Script da própria Sheet dispensa isto
+var ID_SHEET = '';
 var P = PropertiesService.getScriptProperties();
 var CAB = {
   Geracoes: ['g', 'criado', 'titulo', 'pessoas'],
   Pessoas: ['g', 'id', 'linha', 'nome', 'unidade', 'empresa', 'link', 'motivo'],
   Eventos: ['data', 'tipo', 'g', 'id', 'link'],
-  Paginas: ['g', 'parte', 'conteudo']
+  Paginas: ['g', 'parte', 'conteudo'],
+  Atribuicoes: ['g', 'id', 'dispositivo', 'data', 'unidade']
 };
 
 function folha_(nome) {
-  var ss = SpreadsheetApp.getActive();
+  var ss = ID_SHEET ? SpreadsheetApp.openById(ID_SHEET) : SpreadsheetApp.getActive();
   var s = ss.getSheetByName(nome);
   if (!s) { s = ss.insertSheet(nome); s.appendRow(CAB[nome]); s.setFrozenRows(1); }
   return s;
@@ -71,6 +74,14 @@ function doPost(e) {
       sg.getRange(1, 1, fica.length, 3).setValues(fica);
       return saida_({ok: true, g: gp, partes: parte});
     }
+    if (d.acao === 'config') {   // modo por unidade (anónimo): dados públicos da geração, sem links
+      var gc = txt_(d.g, 40), chc = P.getProperty('chave_' + gc);
+      if (!/^[a-z0-9]{6,40}$/i.test(gc)) return saida_({erro: 'dados'});
+      if (chc && chc !== d.chave) return saida_({erro: 'chave'});
+      if (!chc) P.setProperty('chave_' + gc, txt_(d.chave, 80));
+      P.setProperty('cfg_' + gc, JSON.stringify(d.cfg || {}).slice(0, 8500));
+      return saida_({ok: true});
+    }
     if (d.acao === 'evento') {
       if (['link_mostrado', 'abriu_formulario', 'sem_acesso', 'submeteu'].indexOf(d.tipo) < 0) return saida_({erro: 'tipo'});
       folha_('Eventos').appendRow([new Date(), d.tipo, txt_(d.g, 40), txt_(d.i, 40), txt_(d.link, 500)]);
@@ -90,6 +101,11 @@ function doGet(e) {
       .sort(function (a, b) { return a[1] - b[1]; }).map(function (r) { return String(r[2]); });
     return partes.length ? saida_({dados: partes.join('')}) : saida_({erro: 'geracao'});
   }
+  if (q.acao === 'cfg') {
+    var c = P.getProperty('cfg_' + String(q.g || ''));
+    return c ? saida_({cfg: JSON.parse(c)}) : saida_({erro: 'geracao'});
+  }
+  if (q.acao === 'link') return atribuir_(String(q.g || ''), String(q.u || ''), txt_(q.d, 60));
   if (q.acao !== 'painel') return saida_({ok: true, servico: 'pulso'});
   var g = String(q.g || ''), chave = P.getProperty('chave_' + g);
   if (!chave || q.k !== chave) return saida_({erro: 'chave'});
@@ -118,7 +134,37 @@ function doGet(e) {
     if (tipo === 'submeteu' && !p.submeteu) p.submeteu = quando;
   });
   lista.forEach(function (p) { delete p.link; });
-  return saida_({g: g, titulo: titulo, criado: criado, agora: new Date().toISOString(), semAcesso: semAcesso, eventos: eventos, pessoas: lista});
+  var cfgP = JSON.parse(P.getProperty('cfg_' + g) || '{}');
+  return saida_({g: g, modo: cfgP.modo || '', titulo: titulo, criado: criado, agora: new Date().toISOString(), semAcesso: semAcesso, eventos: eventos, pessoas: lista});
+}
+
+// modo por unidade: dá ao telemóvel (código aleatório, sem dados pessoais) um link livre da unidade, ao acaso.
+// O mesmo telemóvel recebe sempre o mesmo link.
+function atribuir_(g, u, disp) {
+  if (!P.getProperty('cfg_' + g)) return saida_({erro: 'geracao'});
+  if (!/^[a-z0-9]{8,60}$/i.test(disp)) return saida_({erro: 'dispositivo'});
+  var trava = LockService.getScriptLock();
+  trava.waitLock(20000);
+  try {
+    var pessoas = folha_('Pessoas').getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]) === g; });
+    var at = folha_('Atribuicoes').getDataRange().getValues().slice(1), usados = {};
+    for (var i = 0; i < at.length; i++) {
+      if (String(at[i][0]) !== g) continue;
+      usados[String(at[i][1])] = true;
+      if (String(at[i][2]) === disp) {
+        for (var k = 0; k < pessoas.length; k++) if (String(pessoas[k][1]) === String(at[i][1]))
+          return saida_({link: String(pessoas[k][6]), i: String(pessoas[k][1]), unidade: String(pessoas[k][4]), repetido: true});
+      }
+    }
+    var livres = pessoas.filter(function (r) { return String(r[4]) === u && !r[7] && !usados[String(r[1])]; });
+    if (!livres.length) return saida_({erro: 'esgotado'});
+    var esc = livres[Math.floor(Math.random() * livres.length)];
+    folha_('Atribuicoes').appendRow([g, String(esc[1]), disp, new Date(), u]);
+    folha_('Eventos').appendRow([new Date(), 'link_mostrado', g, String(esc[1]), '']);
+    return saida_({link: String(esc[6]), i: String(esc[1]), unidade: u});
+  } finally {
+    trava.releaseLock();
+  }
 }
 
 // o formulário envia o seu próprio endereço: encontra a pessoa pelo link (ou pelo token do link)

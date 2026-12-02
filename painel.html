@@ -145,6 +145,7 @@
     $('titulo').textContent = 'Painel — ' + (dados.titulo || 'Pesquisa');
     $('subtitulo').textContent = 'Geração ' + G + (dados.criado ? ' · criada em ' + dt(dados.criado) : '') + ' · ' + P.length + ' pessoas na lista · ' + porUnidade(P).length + ' unidades';
     document.title = 'Painel ' + (dados.titulo || 'Pulso');
+    var anon = dados.modo === 'unidade';
     var comAcesso = P.filter(function(p){ return !p.motivo; }), N = comAcesso.length;
     var obt = comAcesso.filter(function(p){ return p.mostrado || p.abriu || p.submeteu; }).length;
     var abr = comAcesso.filter(function(p){ return p.abriu || p.submeteu; }).length;
@@ -155,7 +156,7 @@
     var ultimo = P.reduce(function(m, p){ [p.mostrado, p.abriu, p.submeteu].forEach(function(t){ if (t && (!m || t > m)) m = t; }); return m; }, '');
     function kpi(rot, val, sub, perc, cls){ return '<div class="kpi ' + (cls || '') + '"><div class="rot">' + rot + '</div><div class="val">' + val + '</div><div class="sub">' + sub + '</div>' + (perc != null ? '<div class="mini"><i style="width:' + Math.min(100, perc) + '%"></i></div>' : '') + '</div>'; }
     $('kpis').innerHTML =
-      kpi('Colaboradores com acesso', N, blq ? blq + ' sem acesso (corrigir Excel)' : 'todos com acesso', null) +
+      (anon ? kpi('Links disponíveis na lista', N, (N - obt) + ' ainda por atribuir', null) : kpi('Colaboradores com acesso', N, blq ? blq + ' sem acesso (corrigir Excel)' : 'todos com acesso', null)) +
       kpi('Acederam ao Pulso', obt, pct(obt, N) + '% dos colaboradores', pct(obt, N)) +
       kpi('Abriram o formulário', abr, pct(abr, N) + '% dos colaboradores', pct(abr, N)) +
       kpi('Submeteram', sub, 'Taxa de resposta ' + pct(sub, N) + '%', pct(sub, N), 'destaque') +

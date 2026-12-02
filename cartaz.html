@@ -183,6 +183,15 @@
     bt.id = 'pPal'; bt.className = pal.className; bt.style.cssText = pal.style.cssText + ';text-decoration:none;cursor:pointer';
     bt.href = modoLink; bt.target = '_blank'; bt.rel = 'noopener'; bt.title = 'Abrir a página para obter o link';
     pal.replaceWith(bt);
+    if (q.get('m') === 'u'){
+      // modo anónimo por unidade: sem nome e sem número
+      var un = q.get('un') || '';
+      document.getElementById('pSub').textContent = (un ? 'Unidade ' + un + ' · ' : '') + 'Anónimo: sem nome e sem número — leva menos de 1 minuto.';
+      document.getElementById('pEnvie').innerHTML = 'O seu link é atribuído na hora, ao acaso. <b>Não pedimos nome nem número.</b> Leia o QR ou toque em';
+      document.getElementById('pPasso2').innerHTML = un ? '<div class="num">2</div><b>Toque em “Obter”</b><small>o link abre sozinho</small>' : '<div class="num">2</div><b>Escolha a sua unidade</b><small>só um toque</small>';
+      document.getElementById('pPasso3').innerHTML = '<div class="num">3</div><b>Responda</b><small>anónimo — cerca de 5 minutos</small>';
+      document.querySelector('.painel h1').textContent = 'Cartaz com QR — link anónimo' + (un ? ' · ' + un : '');
+    }
   }
   function atualizar(){
     var n = inNum.value.replace(/\D/g,''), p = inPal.value.trim() || 'PULSO';
