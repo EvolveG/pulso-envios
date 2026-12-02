@@ -34,6 +34,7 @@
   details{margin-top:6px;font-size:13px;color:var(--cinza)}
   .grelha{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 14px}
   label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:800;color:var(--cinza)}
+  select{font:inherit;font-size:14px;font-weight:600;color:var(--texto);padding:8px 10px;border:1px solid var(--linha);border-radius:8px;width:100%;background:#fff}
   input[type=text]{font:inherit;font-size:14px;font-weight:600;color:var(--texto);padding:8px 10px;border:1px solid var(--linha);border-radius:8px;width:100%}
   button,.btn{font:inherit;font-size:14px;font-weight:800;border-radius:10px;padding:10px 14px;cursor:pointer;border:1px solid var(--azul);background:#fff;color:var(--azul);text-decoration:none;display:inline-block}
   button.prim{background:var(--azul);color:#fff;font-size:16px;padding:12px 20px}
@@ -59,6 +60,11 @@
     <h2><i>1</i>Carregar o Excel com os números e os links</h2>
     <div class="drop" id="drop" tabindex="0" role="button"><span id="dropTxt">Arraste o ficheiro Excel para aqui ou <b>clique para escolher</b></span></div>
     <input type="file" id="ficheiro" accept=".xlsx,.xls,.csv" hidden>
+    <div class="grelha" id="colunas" hidden style="margin-top:12px">
+      <label>Coluna do nome<select id="selNome"></select></label>
+      <label>Coluna do WhatsApp / telefone<select id="selTel"></select></label>
+      <label>Coluna do link do formulário<select id="selLink"></select></label>
+    </div>
     <div class="resumo" id="resumo"></div>
   </section>
 
@@ -95,31 +101,13 @@
           <a class="btn" id="cartaz" target="_blank" rel="noopener">Abrir cartaz para imprimir</a>
           <button id="testar">Testar agora</button>
         </div>
-        <div class="publicar" style="margin-top:14px;border:2px solid var(--azul);border-radius:12px;padding:12px 14px;background:#F5F8FC">
-          <b style="color:var(--escuro)">Publicar online a partir deste computador</b>
-          <div class="nota" style="margin-top:4px">O link passa a usar o Excel que carregou aqui (funciona em qualquer máquina, sem GitHub Desktop).</div>
-          <div id="chaveBox" style="margin-top:8px">
-            <label>Chave de publicação do GitHub (só na 1.ª vez neste computador)
-              <input type="password" id="chave" autocomplete="off" placeholder="github_pat_…" style="font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--linha);border-radius:8px">
-            </label>
-            <label style="flex-direction:row;align-items:center;gap:6px;margin-top:6px;font-weight:700"><input type="checkbox" id="lembrar" checked> Lembrar neste computador</label>
-          </div>
-          <div class="botoes" style="margin-top:10px">
-            <button class="prim" id="publicar">Publicar online agora</button>
-            <button id="esquecer" hidden>Esquecer a chave</button>
-          </div>
-          <div class="nota" id="pubEstado"></div>
-        </div>
-        <details style="margin-top:10px"><summary>Sem chave? Publicar à mão</summary>
-        <div class="alerta" style="margin-top:8px"><b>Publique o ficheiro <code>acesso.html</code></b> (já foi descarregado):
+        <div class="alerta" style="margin-top:12px"><b>Para o link usar ESTE Excel, publique o ficheiro <code>acesso.html</code></b> (já foi descarregado para Transferências):
           <ol>
-            <li>Abra <a href="https://github.com/EvolveG/pulso-envios/upload/main" target="_blank" rel="noopener">github.com/EvolveG/pulso-envios › Add file › Upload files</a></li>
-            <li>Arraste o <b>acesso.html</b> (pasta Transferências) e clique em <b>Commit changes</b>.</li>
-            <li>Em 1–2 minutos o link e o QR passam a funcionar. O link nunca muda: quando o Excel mudar, gere de novo e volte a carregar o ficheiro.</li>
+            <li>Copie o <b>acesso.html</b> para a pasta <b>Ambiente de trabalho › pulso-envios</b> (substituir o antigo).</li>
+            <li>No <b>GitHub Desktop</b>: escreva uma nota em Summary › <b>Commit to main</b> › <b>Push origin</b>.</li>
+            <li>Em 1–2 minutos o link e o QR passam a usar este Excel. O link nunca muda.</li>
           </ol>
-        </div>
-        </details>
-      </div>
+        </div>     </div>
     </div>
     <p class="nota">🔒 Os links ficam <b>cifrados</b> dentro da página: cada link só abre com o número de telefone dessa pessoa, por isso a lista não pode ser lida por quem abrir o ficheiro. Quem não estiver no Excel vê “Este número não tem acesso a esta pesquisa — contacte os Recursos Humanos”.
     <br>Nota: a página não consegue confirmar que quem escreve o número é o dono dele — quem souber o número de um colega pode obter o link dele. Se precisar dessa garantia, use o modo WhatsApp (“Responder a quem escreveu”) do PulsoEnvios.</p>
@@ -155,7 +143,12 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
   drop.ondrop = function(e){ e.preventDefault(); drop.classList.remove('sobre'); if (e.dataTransfer.files[0]) ler(e.dataTransfer.files[0]); };
   inp.onchange = function(){ if (inp.files[0]) ler(inp.files[0]); inp.value = ''; };
 
+  var linhasAtuais = null;
   function ler(file){
+    // ficheiro novo: apaga TUDO o que foi gerado antes (nunca reaproveita dados de outro Excel)
+    pagina = null; registos = null; linhasAtuais = null; dadosAtuais = '';
+    $('final').hidden = true; $('gerar').disabled = true; $('estado').textContent = ''; $('barra').hidden = true; $('colunas').hidden = true;
+    $('dropTxt').innerHTML = 'A ler <b>' + esc(file.name) + '</b>...'; $('resumo').innerHTML = '';
     var fr = new FileReader();
     fr.onload = function(){
       try {
@@ -163,24 +156,55 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
         var ws = wb.Sheets[wb.SheetNames[0]];
         wbAtual = wb; wsAtual = ws; nomeAtual = file.name;
         var linhas = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:'', blankrows:true}).map(function(l){ return l.map(function(v){ return String(v); }); });
-        montar(file.name, linhas, ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0);
-      } catch(e){ $('resumo').innerHTML = '<span style="color:var(--erro)">Não foi possível ler o ficheiro: ' + esc(e.message) + '</span>'; }
+        offAtual = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
+        linhasAtuais = linhas;
+        prepararColunas(file.name + (wb.SheetNames.length > 1 ? ' (folha “' + wb.SheetNames[0] + '”)' : ''), linhas);
+      } catch(e){ $('dropTxt').innerHTML = '<b>' + esc(file.name) + '</b> · <b>trocar ficheiro</b>'; $('resumo').innerHTML = '<span style="color:var(--erro)">Não foi possível ler o ficheiro: ' + esc(e.message) + '</span>'; }
     };
     fr.readAsArrayBuffer(file);
   }
 
-  function montar(nome, linhas, offset){
-    var iCab = linhas.findIndex(function(l){ return l.some(function(x){ return norm(x) === 'nome'; }); });
-    var c = {nome:-1, tel:-1, link:-1};
-    if (iCab >= 0) linhas[iCab].forEach(function(h, i){
-      h = norm(h); if (!h) return;
-      if (h === 'nome' && c.nome < 0) c.nome = i;
-      else if (h.indexOf('mensagem') >= 0) return;
-      else if (/whatsapp|telefone|telemovel|celular|contacto|numero/.test(h) && c.tel < 0) c.tel = i;
-      else if (h.indexOf('link') >= 0 && c.link < 0) c.link = i;
+  function eNome(h){ return h === 'nome' || /^nome\b/.test(h) || /colaborador|funcionario|trabalhador|^name\b/.test(h); }
+  function eTel(h){ return !/mensagem|email/.test(h) && /whats|telef|telem|celular|contacto|numero|movel|phone|^tel\b|^n\.? ?tel/.test(h); }
+  function eLink(h){ return !/mensagem/.test(h) && /link|url|formulario|endereco|acesso/.test(h); }
+
+  // encontra a linha de cabeçalho e as colunas; o utilizador pode corrigir nas listas
+  function prepararColunas(nome, linhas){
+    var iCab = -1, melhor = 0;
+    for (var r = 0; r < Math.min(25, linhas.length); r++){
+      var s = 0; linhas[r].forEach(function(x){ var h = norm(x); if (!h) return; if (eNome(h)) s++; if (eTel(h)) s++; if (eLink(h)) s++; });
+      if (s > melhor){ melhor = s; iCab = r; }
+    }
+    if (iCab < 0) iCab = 0;
+    var cab = linhas[iCab] || [], c = {nome:-1, tel:-1, link:-1};
+    cab.forEach(function(x, i){ var h = norm(x); if (h === 'nome' && c.nome < 0) c.nome = i; });
+    cab.forEach(function(x, i){ var h = norm(x); if (!h) return;
+      if (c.nome < 0 && eNome(h)) c.nome = i;
+      else if (c.tel < 0 && eTel(h)) c.tel = i;
+      else if (c.link < 0 && eLink(h) && i !== c.nome) c.link = i; });
+    // sem cabeçalho de link: procura a coluna cujos valores começam por http
+    if (c.link < 0) for (var i = 0; i < cab.length && c.link < 0; i++) for (var r2 = iCab + 1; r2 < Math.min(linhas.length, iCab + 6); r2++) if (/^https?:\/\//i.test(String((linhas[r2] || [])[i] || '').trim())){ c.link = i; break; }
+    ['selNome', 'selTel', 'selLink'].forEach(function(id, k){
+      var s = $(id), atual = [c.nome, c.tel, c.link][k];
+      s.innerHTML = '<option value="-1">— escolha a coluna —</option>' + cab.map(function(h, i){ return '<option value="' + i + '"' + (i === atual ? ' selected' : '') + '>' + esc(colLetra(i) + ' · ' + (String(h).trim() || '(sem título)')) + '</option>'; }).join('');
     });
+    $('colunas').hidden = false;
+    $('colunas').dataset.cab = iCab; $('colunas').dataset.nome = nome;
+    aplicarColunas();
+  }
+  function colLetra(i){ var s = ''; i++; while (i > 0){ var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function aplicarColunas(){
+    if (!linhasAtuais) return;
+    pagina = null; $('final').hidden = true;
+    var c = {nome: +$('selNome').value, tel: +$('selTel').value, link: +$('selLink').value};
+    montar($('colunas').dataset.nome, linhasAtuais, offAtual, +$('colunas').dataset.cab, c);
+  }
+  ['selNome', 'selTel', 'selLink'].forEach(function(id){ $(id).onchange = aplicarColunas; });
+
+  function montar(nome, linhas, offset, iCab, c){
     var falta = []; if (c.nome < 0) falta.push('Nome'); if (c.tel < 0) falta.push('WhatsApp/Telefone'); if (c.link < 0) falta.push('Link');
-    if (falta.length){ registos = null; $('gerar').disabled = true; $('resumo').innerHTML = '<span style="color:var(--erro)">O ficheiro não tem a(s) coluna(s): <b>' + falta.join(', ') + '</b>.</span>'; return; }
+    $('dropTxt').innerHTML = '<b>' + esc(nome) + '</b> · <b>trocar ficheiro</b>';
+    if (falta.length){ registos = null; $('gerar').disabled = true; $('resumo').innerHTML = '<span style="color:var(--erro)">Não encontrei a(s) coluna(s): <b>' + falta.join(', ') + '</b>. Escolha-as nas listas acima.</span>'; return; }
     var v = function(l, i){ return i < l.length ? String(l[i]).trim() : ''; };
     var linhaExcel = function(r){ return (offset || 0) + r + 1; };
     var grupos = {}, semNum = [], semLink = [], total = 0;
@@ -208,7 +232,9 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
     var nums = Object.keys(porNum);
     registos = porNum;
     $('dropTxt').innerHTML = '<b>' + esc(nome) + '</b> · ' + total + ' colaboradores · <b>trocar ficheiro</b>';
-    var h = '<div class="ok">✓ ' + comAcesso + ' colaboradores vão ter acesso (1 número = 1 link).</div>';
+    var cab = linhas[iCab] || [];
+    var h = '<div>📄 Ficheiro lido: <b>' + esc(nome) + '</b> — ' + total + ' linhas com nome · colunas: Nome = <b>' + esc(cab[c.nome]) + '</b>, WhatsApp = <b>' + esc(cab[c.tel]) + '</b>, Link = <b>' + esc(cab[c.link]) + '</b></div>';
+    h += '<div class="ok">✓ ' + comAcesso + ' colaboradores vão ter acesso (1 número = 1 link).</div>';
     if (repetidos.length) h += '<div class="av"><b>⚠ ' + repetidos.length + ' número(s) repetido(s) — ' + pessoasRep + ' pessoas SEM acesso</b> até corrigir o Excel. Quem escrever um destes números vê “número repetido nas linhas … — contacte os RH”:<br>• ' + repetidos.slice(0, 25).map(esc).join('<br>• ') + (repetidos.length > 25 ? '<br>… e mais ' + (repetidos.length - 25) : '') + '</div>';
     if (semNum.length) h += '<div class="av">⚠ ' + semNum.length + ' sem número de WhatsApp preenchido (não vão ter acesso pelo link) — ao gerar, recebe também um Excel só com estas pessoas: ' + esc(semNum.slice(0, 8).join(', ')) + (semNum.length > 8 ? '…' : '') + '</div>';
     if (semLink.length) h += '<div class="av">⚠ ' + semLink.length + ' sem link (não vão ter acesso): ' + esc(semLink.slice(0, 8).join(', ')) + (semLink.length > 8 ? '…' : '') + '</div>';
@@ -237,7 +263,7 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
       var dados = {v:1, it:ITER, salt:b64(salt), titulo:$('titulo').value.trim(), ano:$('ano').value.trim(), contacto:$('contacto').value.trim(), rhTel:$('rhTel').value.replace(/\D/g, ''), criado:new Date().toISOString().slice(0,10), e:e};
       var json = JSON.stringify(dados).replace(/</g, '\\u003c');
       pagina = texto(MODELO_B64).replace('/*%%DADOS%%*/null', json);
-      dadosAtuais = dados.salt; $('pubEstado').textContent = '';
+      dadosAtuais = dados.salt;
       url = $('endereco').value.trim();
       $('estado').textContent = 'Pronto — ' + nums.length + ' números cifrados.';
       mostrarFinal();
@@ -281,50 +307,6 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
   }
   $('baixarSemNum').onclick = excelSemNumero;
 
-  // ---- publicar diretamente no GitHub Pages (API do GitHub, sem GitHub Desktop)
-  var REPO = 'EvolveG/pulso-envios', CAMINHO = 'acesso.html', RAMO = 'main', K = 'pulso_chave_github';
-  function lerChave(){ try { return localStorage.getItem(K) || ''; } catch(e){ return ''; } }
-  function mostrarChave(){ var tem = !!lerChave(); $('chaveBox').hidden = tem; $('esquecer').hidden = !tem; }
-  mostrarChave();
-  $('esquecer').onclick = function(){ try { localStorage.removeItem(K); } catch(e){} mostrarChave(); $('pubEstado').textContent = 'Chave apagada deste computador.'; };
-  $('publicar').onclick = async function(){
-    if (!pagina){ $('pubEstado').textContent = 'Gere primeiro o link.'; return; }
-    var chave = lerChave() || $('chave').value.trim();
-    if (!chave){ $('pubEstado').innerHTML = '<span style="color:var(--erro)">Cole a chave de publicação do GitHub.</span>'; return; }
-    var b = this; b.disabled = true; $('pubEstado').textContent = 'A publicar...';
-    var h = {'Authorization': 'Bearer ' + chave, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
-    var api = 'https://api.github.com/repos/' + REPO + '/contents/' + CAMINHO;
-    try {
-      var sha;
-      var g = await fetch(api + '?ref=' + RAMO, {headers: h, cache: 'no-store'});
-      if (g.status === 200) sha = (await g.json()).sha;
-      else if (g.status !== 404) throw new Error(g.status === 401 ? 'chave inválida ou expirada' : g.status === 403 ? 'a chave não tem permissão de escrita neste repositório' : 'GitHub respondeu ' + g.status);
-      var corpo = {message: 'Atualiza a página de acesso (gerador, ' + new Date().toLocaleString('pt-PT') + ')', content: b64(new TextEncoder().encode(pagina)), branch: RAMO};
-      if (sha) corpo.sha = sha;
-      var p = await fetch(api, {method: 'PUT', headers: Object.assign({'Content-Type': 'application/json'}, h), body: JSON.stringify(corpo)});
-      if (!p.ok){
-        var m = ''; try { m = (await p.json()).message || ''; } catch(e){}
-        throw new Error(p.status === 401 ? 'chave inválida ou expirada' : p.status === 403 || p.status === 404 ? 'a chave não tem permissão “Contents: Read and write” no repositório pulso-envios' : 'GitHub respondeu ' + p.status + ' ' + m);
-      }
-      if ($('lembrar').checked && !lerChave()){ try { localStorage.setItem(K, chave); } catch(e){} }
-      $('chave').value = ''; mostrarChave();
-      $('pubEstado').innerHTML = '<span style="color:var(--verde);font-weight:800">✓ Publicado.</span> Em 1–2 minutos o link passa a usar este Excel. A verificar...';
-      esperarOnline(dadosAtuais);
-    } catch(err){
-      $('pubEstado').innerHTML = '<span style="color:var(--erro)">Não foi publicado: ' + esc(err.message) + '</span>';
-    } finally { b.disabled = false; }
-  };
-  // confirma quando o GitHub Pages já serve a página nova (compara o "salt" desta geração)
-  async function esperarOnline(salt){
-    for (var i = 0; i < 40; i++){
-      await new Promise(function(r){ setTimeout(r, 6000); });
-      try {
-        var t = await (await fetch(url + '?v=' + Date.now(), {cache: 'no-store'})).text();
-        if (t.indexOf(salt) >= 0){ $('pubEstado').innerHTML = '<span style="color:var(--verde);font-weight:800">✓ Online.</span> O link ' + esc(url) + ' já usa este Excel.'; return; }
-      } catch(e){}
-    }
-    $('pubEstado').innerHTML = '<span style="color:var(--verde);font-weight:800">✓ Publicado.</span> Ainda não confirmei online — abra o link daqui a uns minutos.';
-  }
   $('baixarPag').onclick = function(){ if (pagina) baixar('acesso.html', pagina, 'text/html;charset=utf-8'); };
   $('copiar').onclick = function(){ var b = this; try { navigator.clipboard.writeText(url).then(function(){ b.textContent = 'Copiado ✓'; setTimeout(function(){ b.textContent = 'Copiar link'; }, 1500); }); } catch(e){ prompt('Copie o link:', url); } };
   $('testar').onclick = function(){ if (pagina) window.open(URL.createObjectURL(new Blob([pagina], {type:'text/html'})), '_blank'); };
