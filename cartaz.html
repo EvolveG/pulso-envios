@@ -170,6 +170,8 @@
   var modoLink = q.get('u') || '';
   if (modoLink){
     inNum.parentElement.hidden = true; inPal.parentElement.hidden = true;
+    document.querySelector('.painel h1').textContent = 'Cartaz com QR — link de acesso por número';
+    document.querySelector('.painel p').innerHTML = 'O QR abre a página onde cada colaborador escreve o seu número e recebe o seu link. Clique em <b>Imprimir / Guardar PDF</b>.';
     document.getElementById('pSub').textContent = 'Obtenha o seu link pessoal com o seu número de telefone — leva menos de 1 minuto.';
     document.getElementById('pEnvie').innerHTML = 'Abre a página da pesquisa. Escreva o <b>seu número de telefone</b> e toque em';
     document.getElementById('pPasso2').innerHTML = '<div class="num">2</div><b>Escreva o seu número</b><small>o mesmo que deu aos Recursos Humanos</small>';

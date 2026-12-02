@@ -93,6 +93,7 @@
       <div>
         <div>Link para todos os colaboradores:</div>
         <div class="link" id="link"></div>
+        <div id="verificacao" hidden style="font-size:14px;line-height:1.6;margin:0 0 10px;padding:8px 10px;border:1px solid var(--linha);border-radius:8px;background:#fff"></div>
         <div class="botoes">
           <button id="baixarPag">Descarregar acesso.html</button>
           <button id="baixarQr">Descarregar QR (PNG)</button>
@@ -100,6 +101,7 @@
           <button id="copiar">Copiar link</button>
           <a class="btn" id="cartaz" target="_blank" rel="noopener">Abrir cartaz para imprimir</a>
           <button id="testar">Testar agora</button>
+          <button id="verOnline">Verificar a página online</button>
         </div>
         <div class="alerta" style="margin-top:12px"><b>Para o link usar ESTE Excel, publique o ficheiro <code>acesso.html</code></b> (já foi descarregado para Transferências):
           <ol>
@@ -267,6 +269,7 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
       url = $('endereco').value.trim();
       $('estado').textContent = 'Pronto — ' + nums.length + ' números cifrados.';
       mostrarFinal();
+      verificarTudo();
       baixar('acesso.html', pagina, 'text/html;charset=utf-8');
       $('baixarSemNum').hidden = linhasSemNum.length === 0;
       $('baixarSemNum').textContent = 'Descarregar Excel sem número (' + linhasSemNum.length + ')';
@@ -275,6 +278,59 @@ var MODELO_B64 = "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0Ij4KPGhlYWQ+CjxtZXRhIG
       $('estado').innerHTML = '<span style="color:var(--erro)">Erro: ' + esc(err.message) + '</span>';
     } finally { b.disabled = false; }
   };
+
+  // ---- verificação: testa TODOS os números do Excel numa página (gerada ou online)
+  function dadosDe(html){
+    var m = /var DADOS = (\{[\s\S]*?\});\s*\n\(function/.exec(html || '');
+    if (!m) return null;
+    try { return JSON.parse(m[1]); } catch(e){ return null; }
+  }
+  function de64(s){ var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  async function verificarPagina(html, aoAvancar){
+    var D = dadosDe(html), nums = Object.keys(registos || {}), ok = 0, falhas = [];
+    if (!D) return {semDados: true, ok: 0, total: nums.length, falhas: nums};
+    var enc = new TextEncoder(), dec = new TextDecoder();
+    for (var i = 0; i < nums.length; i++){
+      var esperado = registos[nums[i]], certo = false;
+      try {
+        var base = await crypto.subtle.importKey('raw', enc.encode(nums[i]), 'PBKDF2', false, ['deriveBits']);
+        var bits = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', salt:de64(D.salt), iterations:D.it, hash:'SHA-256'}, base, 384));
+        var reg = D.e[hex(bits.slice(32, 48))];
+        if (reg){
+          var k = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['decrypt']);
+          var v = JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:de64(reg.iv)}, k, de64(reg.c))));
+          certo = esperado.l ? v.l === esperado.l : JSON.stringify(v.d) === JSON.stringify(esperado.d);
+        }
+      } catch(e){}
+      if (certo) ok++; else falhas.push(nums[i]);
+      if (aoAvancar) aoAvancar(i + 1, nums.length);
+    }
+    return {ok: ok, total: nums.length, falhas: falhas, salt: D.salt};
+  }
+  async function verificarTudo(){
+    var box = $('verificacao'); box.hidden = false;
+    box.innerHTML = '<div>🔎 A testar todos os números na página gerada...</div><div id="vOnline"></div>';
+    var r = await verificarPagina(pagina, function(i, n){ box.firstElementChild.textContent = '🔎 A testar a página gerada: ' + i + ' de ' + n + '...'; });
+    box.firstElementChild.innerHTML = r.ok === r.total
+      ? '<span style="color:var(--verde);font-weight:800">✓ Página gerada: ' + r.ok + ' de ' + r.total + ' números do Excel abrem o link certo.</span>'
+      : '<span style="color:var(--erro);font-weight:800">✗ Página gerada: só ' + r.ok + ' de ' + r.total + ' números funcionam.</span>';
+    verificarOnline();
+  }
+  async function verificarOnline(){
+    var v = $('vOnline'); if (!v) return;
+    v.innerHTML = '🌐 A verificar a página online (' + esc(url) + ')...';
+    var html;
+    try { html = await (await fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'v=' + Date.now(), {cache: 'no-store'})).text(); }
+    catch(e){ v.innerHTML = '<span style="color:var(--aviso)">⚠ Não consegui abrir a página online (' + esc(e.message) + ').</span>'; return; }
+    var r = await verificarPagina(html, function(i, n){ v.textContent = '🌐 A testar a página online: ' + i + ' de ' + n + '...'; });
+    if (r.ok === r.total && r.total > 0){
+      v.innerHTML = '<span style="color:var(--verde);font-weight:800">✓ Online: ' + r.ok + ' de ' + r.total + ' números deste Excel já funcionam no link e no QR.</span>' + (r.salt === dadosAtuais ? '' : ' <span class="nota">(a página online é de uma geração anterior com os mesmos dados)</span>');
+    } else {
+      v.innerHTML = '<span style="color:var(--erro);font-weight:800">✗ Online: ' + r.ok + ' de ' + r.total + ' números deste Excel funcionam — a página online ainda é de OUTRO Excel.</span>' +
+        '<div style="margin-top:4px">Falta publicar o <b>acesso.html</b> que acabou de gerar (passos abaixo). Depois clique em <b>Verificar a página online</b>.</div>';
+    }
+  }
+  $('verOnline').onclick = function(){ if (pagina){ $('verificacao').hidden = false; if (!$('vOnline')) $('verificacao').innerHTML = '<div></div><div id="vOnline"></div>'; verificarOnline(); } };
 
   function qrDe(t){ var q = qrcode(0, 'M'); q.addData(t); q.make(); return q; }
   function mostrarFinal(){
