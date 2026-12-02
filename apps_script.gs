@@ -10,14 +10,17 @@
  * POST (corpo JSON, enviado como text/plain):
  *   {acao:'lista', g, chave, titulo, pessoas:[{i,linha,nome,unidade,empresa,link}]}       ← gerador
  *   {acao:'evento', tipo:'link_mostrado'|'abriu_formulario'|'sem_acesso'|'submeteu', g?, i?, link?}
+ *   {acao:'pagina', g, chave, dados}   ← gerador: guarda a página cifrada desta geração (o link funciona logo)
  * GET:
+ *   ?acao=pagina&g=GERACAO           → dados cifrados da página de acesso (públicos, sem nomes)
  *   ?acao=painel&g=GERACAO&k=CHAVE  → dados do painel dessa geração (só com a chave certa)
  */
 var P = PropertiesService.getScriptProperties();
 var CAB = {
   Geracoes: ['g', 'criado', 'titulo', 'pessoas'],
   Pessoas: ['g', 'id', 'linha', 'nome', 'unidade', 'empresa', 'link', 'motivo'],
-  Eventos: ['data', 'tipo', 'g', 'id', 'link']
+  Eventos: ['data', 'tipo', 'g', 'id', 'link'],
+  Paginas: ['g', 'parte', 'conteudo']
 };
 
 function folha_(nome) {
@@ -55,6 +58,19 @@ function doPost(e) {
       folha_('Geracoes').appendRow([g, new Date(), txt_(d.titulo), (d.pessoas || []).length]);
       return saida_({ok: true, g: g, n: (d.pessoas || []).length});
     }
+    if (d.acao === 'pagina') {
+      var gp = txt_(d.g, 40), ch = P.getProperty('chave_' + gp);
+      if (!/^[a-z0-9]{6,40}$/i.test(gp) || !d.dados) return saida_({erro: 'dados'});
+      if (ch && ch !== d.chave) return saida_({erro: 'chave'});
+      if (!ch) P.setProperty('chave_' + gp, txt_(d.chave, 80));
+      var sg = folha_('Paginas'), v = sg.getDataRange().getValues(), fica = [v[0]];
+      for (var q = 1; q < v.length; q++) if (String(v[q][0]) !== gp) fica.push(v[q]);
+      var dados = String(d.dados), TAM = 40000;   // uma célula aceita até 50 000 caracteres
+      for (var o = 0, parte = 0; o < dados.length; o += TAM, parte++) fica.push([gp, parte, dados.substr(o, TAM)]);
+      sg.clearContents();
+      sg.getRange(1, 1, fica.length, 3).setValues(fica);
+      return saida_({ok: true, g: gp, partes: parte});
+    }
     if (d.acao === 'evento') {
       if (['link_mostrado', 'abriu_formulario', 'sem_acesso', 'submeteu'].indexOf(d.tipo) < 0) return saida_({erro: 'tipo'});
       folha_('Eventos').appendRow([new Date(), d.tipo, txt_(d.g, 40), txt_(d.i, 40), txt_(d.link, 500)]);
@@ -68,6 +84,12 @@ function doPost(e) {
 
 function doGet(e) {
   var q = (e && e.parameter) || {};
+  if (q.acao === 'pagina') {
+    var partes = folha_('Paginas').getDataRange().getValues().slice(1)
+      .filter(function (r) { return String(r[0]) === String(q.g || ''); })
+      .sort(function (a, b) { return a[1] - b[1]; }).map(function (r) { return String(r[2]); });
+    return partes.length ? saida_({dados: partes.join('')}) : saida_({erro: 'geracao'});
+  }
   if (q.acao !== 'painel') return saida_({ok: true, servico: 'pulso'});
   var g = String(q.g || ''), chave = P.getProperty('chave_' + g);
   if (!chave || q.k !== chave) return saida_({erro: 'chave'});

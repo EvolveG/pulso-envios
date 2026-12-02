@@ -187,7 +187,7 @@
     document.getElementById('pPal').textContent = modoLink ? 'Obter o meu link' : p.toUpperCase();
     Array.prototype.forEach.call(document.querySelectorAll('.pPal2'), function(e){ e.textContent = p.toUpperCase(); });
     document.getElementById('pTel').textContent = formatar(n);
-    if (modoLink) document.getElementById('pAlt').innerHTML = 'Sem câmara? Abra no telemóvel:<span class="tel" style="font-size:5.2mm">' + modoLink.replace(/^https?:\/\//,'') + '</span>';
+    if (modoLink){ var curto = modoLink.replace(/^https?:\/\//,''); document.getElementById('pAlt').innerHTML = curto.length <= 48 ? 'Sem câmara? Abra no telemóvel:<span class="tel" style="font-size:5.2mm">' + curto + '</span>' : 'Sem câmara? Peça o link aos <b>Recursos Humanos</b><br>ou abra-o a partir do email / WhatsApp que recebeu.'; }
     document.getElementById('pAno').textContent = inAno.value.trim() || '2026';
     try {
       var u = new URL(location.href); u.searchParams.set('n', n); u.searchParams.set('p', p);
