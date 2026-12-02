@@ -178,6 +178,11 @@
     document.getElementById('pPasso3').innerHTML = '<div class="num">3</div><b>Abra o seu link</b><small>individual — e responda em 5 minutos</small>';
     document.querySelector('.qr').style.borderColor = 'var(--azul)';
     document.getElementById('pPal').style.background = 'var(--azul)'; document.getElementById('pPal').style.fontSize = '5.6mm';
+    // o botão "Obter o meu link" é clicável (no ecrã e no PDF) e abre a página de acesso
+    var pal = document.getElementById('pPal'), bt = document.createElement('a');
+    bt.id = 'pPal'; bt.className = pal.className; bt.style.cssText = pal.style.cssText + ';text-decoration:none;cursor:pointer';
+    bt.href = modoLink; bt.target = '_blank'; bt.rel = 'noopener'; bt.title = 'Abrir a página para obter o link';
+    pal.replaceWith(bt);
   }
   function atualizar(){
     var n = inNum.value.replace(/\D/g,''), p = inPal.value.trim() || 'PULSO';
